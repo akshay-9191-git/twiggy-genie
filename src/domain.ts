@@ -1,0 +1,39 @@
+export type Diet = 'veg' | 'jain' | 'eggetarian' | 'nonveg';
+export interface Restaurant { id: string; name: string; city: string; cuisine: string; description: string;
+  lat: number; lng: number; rating: number; open_hours: string; is_open: boolean; price_band: number }
+export interface Dish { id: string; restaurant_id: string; name: string; veg_type: 'veg' | 'egg' | 'nonveg';
+  jain_friendly: boolean; spice_level: number; allergens: string[]; price: number; prep_minutes: number; rating: number }
+export interface Profile { userId: string; diet: Diet; allergens: string[]; city: string; budget: number; lat: number; lng: number }
+
+export class Rejected extends Error {
+  constructor(public code: string, message: string) { super(message) }
+}
+
+export function dietAllows(diet: Diet, d: Dish): boolean {
+  if (diet === 'nonveg') return true;
+  if (diet === 'eggetarian') return d.veg_type !== 'nonveg';
+  if (diet === 'jain') return d.veg_type === 'veg' && d.jain_friendly;
+  return d.veg_type === 'veg';
+}
+
+export function assertSafe(p: Profile, d: Dish) {
+  const hit = d.allergens.filter(a => p.allergens.includes(a));
+  if (hit.length) throw new Rejected('ALLERGEN', `${d.name} contains ${hit.join(', ')}`);
+  if (!dietAllows(p.diet, d)) throw new Rejected('DIET', `${d.name} is not allowed on a ${p.diet} diet`);
+}
+
+/** Opening hours are read in IST. Handles windows that cross midnight. */
+export function isOpen(r: Restaurant, now: Date): boolean {
+  if (!r.is_open) return false;
+  const t = (now.getUTCHours() * 60 + now.getUTCMinutes() + 330) % 1440;
+  const [from, to] = r.open_hours.split('-').map(s => { const [h, m] = s.split(':').map(Number); return h * 60 + m });
+  return from <= to ? t >= from && t < to : t >= from || t < to;
+}
+
+/** Haversine distance at an assumed 20 km/h, plus prep time. */
+export function etaMinutes(p: Profile, r: Restaurant, prep: number): number {
+  const rad = (x: number) => x * Math.PI / 180;
+  const h = Math.sin(rad(r.lat - p.lat) / 2) ** 2 +
+    Math.cos(rad(p.lat)) * Math.cos(rad(r.lat)) * Math.sin(rad(r.lng - p.lng) / 2) ** 2;
+  return Math.ceil(prep + 2 * 6371 * Math.asin(Math.sqrt(h)) / 20 * 60);
+}
