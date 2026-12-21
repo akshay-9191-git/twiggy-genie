@@ -45,6 +45,34 @@ export class Commerce {
     }).sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes).slice(0, 20);
   }
 
+  restaurantsFor(p: Profile, f: Parameters<Commerce['search']>[1] = {}) {
+    const found = new Map<string, { restaurantId: string; name: string; cuisine: string; rating: number; etaMinutes: number; fromPrice: number }>();
+    for (const d of this.dishes.values()) {
+      const r = this.restaurants.get(d.restaurant_id)!;
+      if (r.city !== p.city || !isOpen(r, this.now()) || !dietAllows(p.diet, d) || d.allergens.some(a => p.allergens.includes(a))) continue;
+      const eta = etaMinutes(p, r, d.prep_minutes);
+      if ((f.cuisine && r.cuisine.toLowerCase() !== f.cuisine.toLowerCase()) || d.price > (f.maxPrice ?? Infinity) ||
+          r.rating < (f.minRating ?? 0) || eta > (f.maxEta ?? Infinity) || d.spice_level < (f.minSpice ?? 0)) continue;
+      const x = found.get(r.id);
+      found.set(r.id, { restaurantId: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating,
+        etaMinutes: Math.min(eta, x?.etaMinutes ?? eta), fromPrice: Math.min(d.price, x?.fromPrice ?? d.price) });
+    }
+    return [...found.values()].sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes).slice(0, 20);
+  }
+
+  menu(p: Profile, restaurantId: string) {
+    const r = this.restaurants.get(restaurantId);
+    if (!r) throw new Rejected('NOT_FOUND', 'Unknown restaurant');
+    const dishes = [...this.dishes.values()]
+      .filter(d => d.restaurant_id === r.id && dietAllows(p.diet, d) && !d.allergens.some(a => p.allergens.includes(a)))
+      .map(d => ({ dishId: d.id, name: d.name, price: d.price, spice: d.spice_level, etaMinutes: etaMinutes(p, r, d.prep_minutes) }));
+    return { restaurantId: r.id, name: r.name, open: isOpen(r, this.now()), deliversToYou: r.city === p.city, dishes };
+  }
+
+  quantity(p: Profile, dishId: string) {
+    return this.carts.get(p.userId)?.find(l => l.dishId === dishId)?.qty ?? 0;
+  }
+
   /** qty is the new quantity for the dish; 0 removes it. One restaurant per cart. */
   setItem(p: Profile, dishId: string, qty: number) {
     if (!Number.isInteger(qty) || qty < 0 || qty > 20) throw new Rejected('QTY', 'Quantity must be 0 to 20');

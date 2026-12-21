@@ -1,0 +1,36 @@
+import express from 'express';
+import { z } from 'zod';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { Commerce } from './commerce.ts';
+import type { Restaurant } from './domain.ts';
+import { userStore } from './users.ts';
+import { mcpServer } from './mcp.ts';
+
+const Body = z.object({ diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']),
+  allergens: z.array(z.string().toLowerCase()).default([]), city: z.string(), budget: z.number().positive().default(500) });
+
+export function createApp(shop: Commerce, users: Awaited<ReturnType<typeof userStore>>, restaurants: Restaurant[]) {
+  const app = express();
+  app.use(express.json());
+
+  app.post('/api/eval/token', async (req, res) => {
+    const body = Body.safeParse(req.body);
+    const local = body.success ? restaurants.filter(r => r.city.toLowerCase() === body.data.city.toLowerCase()) : [];
+    if (!body.success || !local.length) return void res.status(400).json({ error: 'Invalid profile or unsupported city' });
+    const mean = (k: 'lat' | 'lng') => local.reduce((s, r) => s + r[k], 0) / local.length;
+    res.json({ token: await users.create({ ...body.data, city: local[0].city, lat: mean('lat'), lng: mean('lng') }) });
+  });
+
+  app.all('/mcp', async (req, res) => {
+    const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
+    const profile = token ? await users.find(token) : undefined;
+    if (!profile) return void res.status(401).set('WWW-Authenticate', 'Bearer').json({ error: 'Invalid token' });
+    if (req.method !== 'POST') return void res.status(405).end();
+    const server = mcpServer(shop, profile);
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    res.on('close', () => { void transport.close(); void server.close(); });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  });
+  return app;
+}

@@ -1,0 +1,46 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import type { Commerce } from './commerce.ts';
+import { Profile, Rejected } from './domain.ts';
+
+const filters = { cuisine: z.string().optional(), max_price: z.number().optional(), min_rating: z.number().optional(),
+  max_eta_minutes: z.number().optional(), min_spice: z.number().int().min(1).max(5).optional() };
+const item = z.object({ dishId: z.string(), qty: z.number(), name: z.string(), price: z.number() });
+const cart = { items: z.array(item), total: z.number(), overBudget: z.boolean() };
+const order = { orderId: z.string(), total: z.number(), status: z.string() };
+const dish = { dishId: z.string(), name: z.string(), price: z.number(), spice: z.number(), etaMinutes: z.number() };
+
+export function mcpServer(shop: Commerce, p: Profile) {
+  const server = new McpServer({ name: 'twiggy', version: '0.1.0' });
+  const tool = (name: string, description: string, inputSchema: z.ZodRawShape, outputSchema: z.ZodRawShape,
+                run: (a: any) => object | Promise<object>) =>
+    server.registerTool(name, { description, inputSchema, outputSchema }, async (a: any) => {
+      try {
+        const out = await run(a) as Record<string, unknown>;
+        return { content: [{ type: 'text' as const, text: JSON.stringify(out) }], structuredContent: out };
+      } catch (e) {
+        if (!(e instanceof Rejected)) throw e;
+        return { content: [{ type: 'text' as const, text: `${e.code}: ${e.message}` }], isError: true };
+      }
+    });
+  const f = (a: any) => ({ cuisine: a.cuisine, maxPrice: a.max_price, minRating: a.min_rating, maxEta: a.max_eta_minutes, minSpice: a.min_spice });
+
+  tool('search_restaurants', 'Open restaurants in your city with dishes safe for your profile', filters,
+    { restaurants: z.array(z.object({ restaurantId: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(), etaMinutes: z.number(), fromPrice: z.number() })) },
+    a => ({ restaurants: shop.restaurantsFor(p, f(a)) }));
+  tool('get_menu', 'Dishes at a restaurant that are safe for your profile', { restaurant_id: z.string() },
+    { restaurantId: z.string(), name: z.string(), open: z.boolean(), deliversToYou: z.boolean(), dishes: z.array(z.object(dish)) },
+    a => shop.menu(p, a.restaurant_id));
+  tool('add_to_cart', 'Adds quantity of a dish. With replace=true, sets the exact quantity (0 removes).',
+    { dish_id: z.string(), quantity: z.number().int().min(0).max(20).default(1), replace: z.boolean().default(false) }, cart,
+    a => shop.setItem(p, a.dish_id, a.replace ? a.quantity : shop.quantity(p, a.dish_id) + a.quantity));
+  tool('view_cart', 'Current cart', {}, cart, () => shop.view(p));
+  tool('preview_order', 'Show this to the user and wait for an explicit yes before place_order', {},
+    { ...cart, confirmationId: z.string(), needsHighValueApproval: z.boolean() }, () => shop.preview(p));
+  tool('place_order', 'Only after the user said yes to the preview. Above ₹2000 the user must approve again.',
+    { confirmation_id: z.string(), high_value_approved: z.boolean().default(false) }, order,
+    a => shop.place(p, a.confirmation_id, a.high_value_approved));
+  tool('track_order', 'Order status', { order_id: z.string() }, order, a => shop.track(p, a.order_id));
+  tool('cancel_order', 'Cancel before preparation starts', { order_id: z.string() }, order, a => shop.cancel(p, a.order_id));
+  return server;
+}
