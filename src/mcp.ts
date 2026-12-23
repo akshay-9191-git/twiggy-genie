@@ -4,7 +4,7 @@ import type { Commerce } from './commerce.ts';
 import { Profile, Rejected } from './domain.ts';
 
 const filters = { cuisine: z.string().optional(), max_price: z.number().optional(), min_rating: z.number().optional(),
-  max_eta_minutes: z.number().optional(), min_spice: z.number().int().min(1).max(5).optional() };
+  max_eta_minutes: z.number().optional(), min_spice: z.number().int().min(1).max(5).optional(), veg_only: z.boolean().optional() };
 const item = z.object({ dishId: z.string(), qty: z.number(), name: z.string(), price: z.number() });
 const cart = { items: z.array(item), total: z.number(), overBudget: z.boolean() };
 const order = { orderId: z.string(), total: z.number(), status: z.string() };
@@ -23,7 +23,7 @@ export function mcpServer(shop: Commerce, p: Profile) {
         return { content: [{ type: 'text' as const, text: `${e.code}: ${e.message}` }], isError: true };
       }
     });
-  const f = (a: any) => ({ cuisine: a.cuisine, maxPrice: a.max_price, minRating: a.min_rating, maxEta: a.max_eta_minutes, minSpice: a.min_spice });
+  const f = (a: any) => ({ cuisine: a.cuisine, maxPrice: a.max_price, minRating: a.min_rating, maxEta: a.max_eta_minutes, minSpice: a.min_spice, vegOnly: a.veg_only });
 
   tool('search_restaurants', 'Open restaurants in your city with dishes safe for your profile', filters,
     { restaurants: z.array(z.object({ restaurantId: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(), etaMinutes: z.number(), fromPrice: z.number() })) },

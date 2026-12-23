@@ -7,7 +7,7 @@ header{grid-column:1/-1}#log div{white-space:pre-wrap;margin:8px 0;padding:8px;b
 <select id="diet"><option>veg</option><option>jain</option><option>eggetarian</option><option>nonveg</option></select>
 <input id="allergens" placeholder="allergens: peanut,dairy">
 <select id="city"><option>Pune</option><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option></select>
-<button id="start">Start session</button></header>
+<button id="start">Demo session</button><br><input id="email" placeholder="email"> <input id="pw" type="password" placeholder="password (8+)"> <input id="addr" placeholder="address"> <button id="signup">Sign up</button> <button id="login">Log in</button></header>
 <main><div id="log"></div><input id="msg" placeholder="Something spicy under ₹300"><button id="send" disabled>Send</button></main>
 <aside><b>Cart</b><div id="cart">Empty</div></aside>
 <script>
@@ -17,6 +17,13 @@ $('start').onclick=async()=>{
   const r=await fetch('/api/eval/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({diet:$('diet').value,city:$('city').value,budget:500,allergens:$('allergens').value.split(',').map(x=>x.trim()).filter(Boolean)})});
   if(!r.ok)return add('Could not start a session');
   token=(await r.json()).token;$('log').textContent='';$('cart').textContent='Empty';$('send').disabled=false;add('Session started. What would you like?')};
+async function auth(kind){
+  const email=$('email').value.trim(),password=$('pw').value;
+  const body=kind==='signup'?{email,password,diet:$('diet').value,city:$('city').value,address:$('addr').value,allergens:$('allergens').value.split(',').map(x=>x.trim()).filter(Boolean)}:{email,password};
+  const r=await fetch('/api/auth/'+kind,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok)return add(j.message||'Could not '+kind);
+  token=j.token;$('log').textContent='';$('cart').textContent='Empty';$('send').disabled=false;add('Signed in as '+email+' ('+j.profile.diet+', '+j.profile.city+'). What would you like?')}
+$('signup').onclick=()=>auth('signup');$('login').onclick=()=>auth('login');
 function show(e){
   if(e.type==='usage')return;
   if(e.type==='text')return add(e.content);
