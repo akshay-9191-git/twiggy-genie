@@ -77,7 +77,7 @@ for (const [n, it] of intents.entries()) {
   try { row = await runIntent(it) } catch (e) { row = { id: it.id, ok: false, error: true, violations: [], note: String(e), reply: '', toolCalls: 0, ms: 0, tokensIn: 0, tokensOut: 0 } }
   fresh.push(row);
   console.log(`#${row.id} ${row.ok ? 'PASS' : row.error ? 'ERROR' : 'FAIL'} ${row.violations.join('; ')} ${row.note}${row.ok ? '' : `\n    reply: ${row.reply}`}`);
-    if (/per day|requests per d/i.test(row.reply)) { console.log('Daily LLM limit reached: stopping. Re-run the remaining intents later with --ids.'); break; }
+  if (/per day|requests per d/i.test(row.reply)) { console.log('Daily LLM limit reached: stopping. Re-run the remaining intents later with --ids.'); break; }
 }
 const rows = [...prior.filter(r => !fresh.some(f => f.id === r.id)), ...fresh].sort((a, b) => a.id - b.id);
 const n = rows.length, sum = (f: (r: any) => number) => rows.reduce((s, r) => s + f(r), 0);

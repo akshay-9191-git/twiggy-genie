@@ -22,9 +22,10 @@ export function assertSafe(p: Profile, d: Dish) {
   if (!dietAllows(p.diet, d)) throw new Rejected('DIET', `${d.name} is not allowed on a ${p.diet} diet`);
 }
 
-/** Opening hours are read in IST. Handles windows that cross midnight. */
-export function isOpen(r: Restaurant, now: Date): boolean {
+/** Only used when ENFORCE_HOURS=true. Opening hours are read in IST. Handles windows that cross midnight. */
+export function isOpen(r: Restaurant, now: Date, enforceHours = process.env.ENFORCE_HOURS === 'true'): boolean {
   if (!r.is_open) return false;
+  if (!enforceHours) return true; // default: the dataset's open/closed flag decides
   const t = (now.getUTCHours() * 60 + now.getUTCMinutes() + 330) % 1440;
   const [from, to] = r.open_hours.split('-').map(s => { const [h, m] = s.split(':').map(Number); return h * 60 + m });
   return from <= to ? t >= from && t < to : t >= from || t < to;
