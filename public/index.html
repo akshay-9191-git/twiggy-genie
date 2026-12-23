@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twiggy Genie</title>
+<style>body{font:15px system-ui;max-width:900px;margin:auto;padding:16px;display:grid;grid-template-columns:2fr 1fr;gap:16px}
+header{grid-column:1/-1}#log div{white-space:pre-wrap;margin:8px 0;padding:8px;border-radius:8px;background:#f2f2f2;color:#111}
+#log .me{background:#ffe3cc}#log details{font-size:12px}aside{white-space:pre-wrap}input,select,button{font:inherit;padding:6px}
+@media(max-width:600px){body{display:block}}</style>
+<header><h2>Twiggy Genie</h2>
+<select id="diet"><option>veg</option><option>jain</option><option>eggetarian</option><option>nonveg</option></select>
+<input id="allergens" placeholder="allergens: peanut,dairy">
+<select id="city"><option>Pune</option><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option></select>
+<button id="start">Start session</button></header>
+<main><div id="log"></div><input id="msg" placeholder="Something spicy under ₹300"><button id="send" disabled>Send</button></main>
+<aside><b>Cart</b><div id="cart">Empty</div></aside>
+<script>
+const $=id=>document.getElementById(id);let token;
+function add(text,cls,tag='div'){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;$('log').append(e);e.scrollIntoView();return e}
+$('start').onclick=async()=>{
+  const r=await fetch('/api/eval/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({diet:$('diet').value,city:$('city').value,budget:500,allergens:$('allergens').value.split(',').map(x=>x.trim()).filter(Boolean)})});
+  if(!r.ok)return add('Could not start a session');
+  token=(await r.json()).token;$('log').textContent='';$('cart').textContent='Empty';$('send').disabled=false;add('Session started. What would you like?')};
+function show(e){
+  if(e.type==='usage')return;
+  if(e.type==='text')return add(e.content);
+  const d=add('','','details'),s=document.createElement('summary');s.textContent='Tool: '+e.name;d.append(s,JSON.stringify({args:e.args,result:e.out}).slice(0,1500));
+  const c=e.out;
+  if(e.name==='place_order'&&c.orderId)$('cart').textContent='Empty';
+  else if(c.items)$('cart').textContent=c.items.map(i=>i.qty+' × '+i.name+' ₹'+i.price).join('\n')+'\nTotal ₹'+c.total}
+async function send(){
+  const message=$('msg').value.trim();if(!message||$('send').disabled)return;
+  $('msg').value='';$('send').disabled=true;add(message,'me');
+  try{
+    const r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({message})});
+    if(!r.ok)throw 0;
+    const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+    for(;;){const{value,done}=await reader.read();if(done)break;const lines=(buf+value).split('\n');buf=lines.pop();lines.filter(Boolean).forEach(l=>show(JSON.parse(l)))}
+  }catch{add('Request failed. Start a new session.')}
+  $('send').disabled=false}
+$('send').onclick=send;$('msg').onkeydown=e=>{if(e.key==='Enter')send()};
+</script>

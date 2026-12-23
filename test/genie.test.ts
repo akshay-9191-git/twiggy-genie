@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Commerce } from '../src/commerce.ts';
+import { userStore } from '../src/users.ts';
+import { createApp } from '../src/app.ts';
+
+const load = (f: string) => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
+
+test('the model cannot order; an explicit yes can', async () => {
+  const R = load('restaurants');
+  const shop = new Commerce(R, load('dishes'), () => new Date('2026-12-21T07:30:00Z'));
+  let dishId = '';
+  const queue = () => [['place_order', { confirmation_id: 'x' }], ['add_to_cart', { dish_id: dishId }], ['preview_order', {}]]
+    .map(([name, a], i) => ({ role: 'assistant', tool_calls: [{ id: `c${i}`, type: 'function', function: { name, arguments: JSON.stringify(a) } }] }));
+  let script: any[] = [];
+  const http = createApp(shop, await userStore(), R, async () => script.shift()).listen(0);
+  const base = `http://localhost:${(http.address() as any).port}`;
+  const post = (path: string, body: object, token = '') => fetch(base + path, { method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  const { token } = await (await post('/api/eval/token', { diet: 'veg', city: 'Pune' })).json() as any;
+  dishId = shop.search({ userId: 't', diet: 'veg', allergens: [], city: 'Pune', budget: 500, lat: 18.5, lng: 73.8 })[0].dishId;
+  script = queue();
+  const first = await (await post('/api/chat', { message: 'order it' }, token)).text();
+  assert.ok(!first.includes('"name":"place_order"'));
+  assert.ok(first.includes('Reply \\"yes\\"'));
+  assert.ok((await (await post('/api/chat', { message: 'yes' }, token)).text()).includes('Order placed'));
+  http.close();
+});

@@ -6,7 +6,8 @@ const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 
 /** Postgres when DATABASE_URL is set; in memory otherwise (tests). Only token hashes are stored. */
 export async function userStore(url?: string) {
-  const db = url ? new pg.Pool({ connectionString: url }) : null;
+  const db = url ? new pg.Pool({ connectionString: url, connectionTimeoutMillis: 10_000 }) : null;
+db?.on('error', e => console.error('db error:', e.message));
   const memory = new Map<string, Profile>();
   await db?.query('create table if not exists users (token_hash text primary key, profile jsonb not null, created_at timestamptz default now())');
   return {

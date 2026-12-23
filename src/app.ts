@@ -5,13 +5,17 @@ import type { Commerce } from './commerce.ts';
 import type { Restaurant } from './domain.ts';
 import { userStore } from './users.ts';
 import { mcpServer } from './mcp.ts';
+import { fileURLToPath } from 'node:url';
+import { mountGenie, type LLM } from './genie.ts';
 
 const Body = z.object({ diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']),
   allergens: z.array(z.string().toLowerCase()).default([]), city: z.string(), budget: z.number().positive().default(500) });
 
-export function createApp(shop: Commerce, users: Awaited<ReturnType<typeof userStore>>, restaurants: Restaurant[]) {
+export function createApp(shop: Commerce, users: Awaited<ReturnType<typeof userStore>>, restaurants: Restaurant[], llm?: LLM) {
   const app = express();
   app.use(express.json());
+  app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
+  mountGenie(app, llm);
 
   app.post('/api/eval/token', async (req, res) => {
     const body = Body.safeParse(req.body);

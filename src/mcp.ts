@@ -27,7 +27,7 @@ export function mcpServer(shop: Commerce, p: Profile) {
 
   tool('search_restaurants', 'Open restaurants in your city with dishes safe for your profile', filters,
     { restaurants: z.array(z.object({ restaurantId: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(), etaMinutes: z.number(), fromPrice: z.number() })) },
-    a => ({ restaurants: shop.restaurantsFor(p, f(a)) }));
+    a => ({ restaurants: shop.restaurantsFor(p, f(a)).slice(0, 8) }));
   tool('get_menu', 'Dishes at a restaurant that are safe for your profile', { restaurant_id: z.string() },
     { restaurantId: z.string(), name: z.string(), open: z.boolean(), deliversToYou: z.boolean(), dishes: z.array(z.object(dish)) },
     a => shop.menu(p, a.restaurant_id));
