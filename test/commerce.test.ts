@@ -66,3 +66,15 @@ test('a clock that moves backwards still gives a valid status', async () => {
   clock = new Date(+clock - 3_600_000);
   assert.equal((await shop.track(q, placed.orderId)).status, 'PLACED');
 });
+test('usual: most ordered restaurant and the items of the latest order', async () => {
+  const q = { ...p, userId: 'e', budget: 5000 };
+  assert.deepEqual(await shop.usual(q), { usual: null });
+  await shop.setItem(q, ok.dishId, 1);
+  await shop.place(q, (await shop.preview(q)).confirmationId);
+  await shop.setItem(q, ok.dishId, 3);
+  await shop.place(q, (await shop.preview(q)).confirmationId);
+  const { usual } = await shop.usual(q);
+  assert.equal(usual!.times, 2);
+  assert.equal(usual!.restaurantId, ok.restaurantId);
+  assert.deepEqual(usual!.items.map(i => i.qty), [3]);
+});

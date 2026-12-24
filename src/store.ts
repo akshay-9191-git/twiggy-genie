@@ -13,6 +13,7 @@ export interface Store {
   claimConfirmation(id: string): Promise<Confirmation | undefined>;
   saveOrder(o: Order): Promise<void>;
   getOrder(id: string): Promise<Order | undefined>;
+  listOrders(userId: string): Promise<Order[]>;
 }
 
 export function memoryStore(): Store {
@@ -25,11 +26,12 @@ export function memoryStore(): Store {
     claimConfirmation: async id => { const c = confs.get(id); confs.delete(id); return c },
     saveOrder: async o => void orders.set(o.id, structuredClone(o)),
     getOrder: async id => structuredClone(orders.get(id)),
+    listOrders: async u => structuredClone([...orders.values()].filter(o => o.userId === u).sort((a, b) => b.at - a.at)),
   };
 }
 
 export async function pgStore(url: string): Promise<Store> {
-  const db = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 10_000 });
+  const db = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 15_000, keepAlive: true, idleTimeoutMillis: 20_000, max: 5 });
   db.on('error', e => console.error('db error:', e.message));
   await db.query(`create table if not exists carts (user_id text primary key, lines jsonb not null);
     create table if not exists confirmations (id text primary key, user_id text not null, hash text not null, expires bigint not null);
@@ -44,6 +46,7 @@ export async function pgStore(url: string): Promise<Store> {
     getConfirmation: async id => conf((await db.query('select * from confirmations where id = $1', [id])).rows[0]),
     claimConfirmation: async id => conf((await db.query('delete from confirmations where id = $1 returning *', [id])).rows[0]),
     saveOrder: async o => void await db.query('insert into orders (id, user_id, total, lines, at, cancelled) values ($1, $2, $3, $4, $5, $6) on conflict (id) do update set cancelled = $6', [o.id, o.userId, o.total, JSON.stringify(o.lines), o.at, o.cancelled]),
+    listOrders: async u => (await db.query('select * from orders where user_id = $1 order by at desc limit 100', [u])).rows.map(r => order(r)!),
     getOrder: async id => order((await db.query('select * from orders where id = $1', [id])).rows[0]),
   };
 }

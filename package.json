@@ -3,7 +3,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "tsx --test test/*.test.ts",
+    "test": "tsx --test --test-timeout=60000 test/*.test.ts",
     "dev": "tsx src/server.ts",
     "eval": "tsx scripts/eval.ts"
   },

@@ -61,3 +61,23 @@ test('REST ordering flow, profile edits are enforced, users are isolated', async
   assert.equal(refused.body.error, 'ALLERGEN');
   assert.equal((await call('PUT', '/api/me', { city: 'Atlantis' }, a)).status, 400);
 });
+
+test('live tracking over SSE: status changes arrive, then the stream closes', async () => {
+  process.env.SSE_POLL_MS = '30';
+  let now = new Date('2026-12-21T07:30:00Z');
+  const server = createApp(new Commerce(R, D, () => now), await userStore(url), R).listen(0);
+  const b2 = `http://localhost:${(server.address() as any).port}`;
+  const j = async (method: string, path: string, body?: object, token?: string) => (await fetch(b2 + path, { method,
+    headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) })).json() as any;
+  const token = (await j('POST', '/api/eval/token', { diet: 'veg', city: 'Pune', budget: 5000 })).token;
+  const rid = (await j('GET', '/api/restaurants', undefined, token)).restaurants[0].restaurantId;
+  await j('PUT', '/api/cart/items', { dish_id: (await j('GET', `/api/restaurants/${rid}/menu`, undefined, token)).dishes[0].dishId, quantity: 1 }, token);
+  const order = await j('POST', '/api/orders', { confirmation_id: (await j('POST', '/api/orders/preview', {}, token)).confirmationId }, token);
+  const stranger = (await j('POST', '/api/eval/token', { diet: 'veg', city: 'Pune' })).token;
+  assert.equal((await fetch(`${b2}/api/orders/${order.orderId}/events`, { headers: { authorization: `Bearer ${stranger}` } })).status, 404);
+  setTimeout(() => { now = new Date(+now + 10 * 60_000) }, 200);
+  const res = await fetch(`${b2}/api/orders/${order.orderId}/events`, { headers: { authorization: `Bearer ${token}` } });
+  const seen = (await res.text()).split('\n\n').filter(Boolean).map(l => JSON.parse(l.replace('data: ', '')).status);
+  assert.deepEqual(seen, ['PLACED', 'DELIVERED']);
+  server.close();
+});

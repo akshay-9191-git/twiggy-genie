@@ -22,9 +22,18 @@ async function auth(kind){
   const body=kind==='signup'?{email,password,diet:$('diet').value,city:$('city').value,address:$('addr').value,allergens:$('allergens').value.split(',').map(x=>x.trim()).filter(Boolean)}:{email,password};
   const r=await fetch('/api/auth/'+kind,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json();if(!r.ok)return add(j.message||'Could not '+kind);
-  token=j.token;$('log').textContent='';$('cart').textContent='Empty';$('send').disabled=false;add('Signed in as '+email+' ('+j.profile.diet+', '+j.profile.city+'). What would you like?')}
+  token=j.token;$('log').textContent='';$('cart').textContent='Empty';$('send').disabled=false;add('Signed in as '+email+' ('+j.profile.diet+', '+j.profile.city+'). What would you like?');greet()}
 $('signup').onclick=()=>auth('signup');$('login').onclick=()=>auth('login');
+async function watch(id){
+  try{const r=await fetch('/api/orders/'+id+'/events',{headers:{authorization:'Bearer '+token}});
+  const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='';
+  for(;;){const{value,done}=await reader.read();if(done)break;const parts=(buf+value).split('\n\n');buf=parts.pop();
+    parts.forEach(p=>{if(p.startsWith('data: ')){const s=JSON.parse(p.slice(6));add('Order update: '+s.status.replaceAll('_',' ').toLowerCase())}})}}catch{}}
+async function greet(){
+  try{const r=await fetch('/api/me/usual',{headers:{authorization:'Bearer '+token}});const u=(await r.json()).usual;
+  if(u)add('Welcome back! Your usual from '+u.restaurant+': '+u.items.map(i=>i.qty+' × '+i.name).join(', ')+'. Say "my usual" to reorder.')}catch{}}
 function show(e){
+  if(e.type==='order'){watch(e.orderId);return}
   if(e.type==='usage')return;
   if(e.type==='text')return add(e.content);
   const d=add('','','details'),s=document.createElement('summary');s.textContent='Tool: '+e.name;d.append(s,JSON.stringify({args:e.args,result:e.out}).slice(0,1500));

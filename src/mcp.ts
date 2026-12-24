@@ -40,6 +40,9 @@ export function mcpServer(shop: Commerce, p: Profile) {
   tool('place_order', 'Only after the user said yes to the preview. If the total is above ₹2000 or over the user budget, the user must approve a second time.',
     { confirmation_id: z.string(), approved: z.boolean().default(false) }, order,
     a => shop.place(p, a.confirmation_id, a.approved));
+  tool('get_usual_order', "The user's most frequent restaurant and the items of their latest order there (null if no history)", {},
+    { usual: z.object({ restaurantId: z.string(), restaurant: z.string(), times: z.number(), items: z.array(z.object({ dishId: z.string(), name: z.string(), qty: z.number() })) }).nullable() },
+    () => shop.usual(p));
   tool('track_order', 'Order status', { order_id: z.string() }, order, a => shop.track(p, a.order_id));
   tool('cancel_order', 'Cancel before preparation starts', { order_id: z.string() }, order, a => shop.cancel(p, a.order_id));
   return server;

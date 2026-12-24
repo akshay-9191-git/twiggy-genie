@@ -24,6 +24,8 @@ test('the model cannot order; an explicit yes can', async () => {
   const first = await (await post('/api/chat', { message: 'order it' }, token)).text();
   assert.ok(!first.includes('"name":"place_order"'));
   assert.ok(first.includes('Reply \\"yes\\"'));
-  assert.ok((await (await post('/api/chat', { message: 'yes' }, token)).text()).includes('Order placed'));
+  const placed = await (await post('/api/chat', { message: 'yes' }, token)).text();
+  assert.ok(placed.includes('Order placed'));
+  assert.ok(placed.includes('"type":"order"')); // lets the page start live tracking
   http.close();
 });

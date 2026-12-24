@@ -65,6 +65,29 @@ export function mountRest(app: Express, shop: Commerce, users: Users, where: Whe
     return users.update(p.userId, patch);
   }));
 
+  app.get('/api/me/usual', authed(async p => shop.usual(p)));
+
+  /** Server-sent events: one message per status change, closes at DELIVERED or CANCELLED. */
+  app.get('/api/orders/:id/events', run(async (req, res) => {
+    const t = token(req), p = t ? await users.find(t) : undefined;
+    if (!p) return void res.status(401).json({ error: 'UNAUTHORIZED', message: 'Missing or invalid token' });
+    const id = String(req.params.id);
+    let last = (await shop.track(p, id)).status; // 404 for orders that are not yours
+    res.set({ 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' }).flushHeaders();
+    res.write(`data: ${JSON.stringify(await shop.track(p, id))}\n\n`);
+    await new Promise<void>(done => {
+      const stop = () => { clearInterval(timer); res.end(); done() };
+      const timer = setInterval(async () => {
+        try {
+          const s = await shop.track(p, id);
+          if (s.status !== last) { last = s.status; res.write(`data: ${JSON.stringify(s)}\n\n`) }
+          if (s.status === 'DELIVERED' || s.status === 'CANCELLED') stop();
+        } catch { stop() }
+      }, Number(process.env.SSE_POLL_MS ?? 2000));
+      req.on('close', stop);
+    });
+  }));
+
   app.get('/api/restaurants', authed(async (p, req) => {
     const q = Search.parse(req.query);
     return { restaurants: shop.restaurantsFor(p, { cuisine: q.cuisine, vegOnly: q.veg === 'true', maxPrice: q.max_price, minRating: q.min_rating, maxEta: q.max_eta, minSpice: q.min_spice }) };

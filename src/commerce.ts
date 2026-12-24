@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { memoryStore, type Store } from './store.ts';
+import { memoryStore, type Order, type Store } from './store.ts';
 import { Dish, Restaurant, Profile, Rejected, assertSafe, dietAllows, isOpen, etaMinutes } from './domain.ts';
 
 const HIGH_VALUE = 2000, CONFIRM_TTL = 5 * 60_000;
@@ -126,6 +126,20 @@ export class Commerce {
     await this.store.saveOrder(order);
     await this.store.setCart(p.userId, []);
     return this.track(p, order.id);
+  }
+
+  /** The restaurant the user orders from most (ties: most recent), with the items of their latest order there. */
+  async usual(p: Profile) {
+    const seen = new Map<string, { n: number; last: Order }>();
+    for (const o of (await this.store.listOrders(p.userId)).filter(o => !o.cancelled && o.lines.length)) {
+      const rid = this.dish(o.lines[0].dishId).restaurant_id, e = seen.get(rid);
+      seen.set(rid, { n: (e?.n ?? 0) + 1, last: e && e.last.at > o.at ? e.last : o });
+    }
+    const top = [...seen.entries()].sort((a, b) => b[1].n - a[1].n || b[1].last.at - a[1].last.at)[0];
+    if (!top) return { usual: null };
+    const [rid, { n, last }] = top;
+    return { usual: { restaurantId: rid, restaurant: this.restaurants.get(rid)!.name, times: n,
+      items: last.lines.map(l => ({ dishId: l.dishId, name: this.dish(l.dishId).name, qty: l.qty })) } };
   }
 
   private async order(p: Profile, id: string) {
