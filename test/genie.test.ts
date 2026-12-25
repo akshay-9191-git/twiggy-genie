@@ -20,6 +20,14 @@ test('the model cannot order; an explicit yes can', async () => {
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
   const { token } = await (await post('/api/eval/token', { diet: 'veg', city: 'Pune' })).json() as any;
   dishId = shop.search({ userId: 't', diet: 'veg', allergens: [], city: 'Pune', budget: 500, lat: 18.5, lng: 73.8 })[0].dishId;
+  script = [{ role: 'assistant', content: '' }, { role: 'assistant', content: 'Which cuisine?' }]; // an empty model reply is retried
+  const retried = await (await post('/api/chat', { message: 'hello' }, token)).text();
+  assert.ok(retried.includes('Which cuisine?'));
+  script = [{ role: 'assistant', content: '' }, { role: 'assistant', content: '  ' }, { role: 'assistant', content: '' }];
+  assert.ok((await (await post('/api/chat', { message: 'hello again' }, token)).text()).includes('could not finish'));
+  script = [{ role: 'assistant', content: 'Any budget in mind for the biryani?' }, { role: 'assistant', content: 'Which cuisine do you prefer?' }]; // a budget question is pushed back once
+  const pushed = await (await post('/api/chat', { message: 'chicken biryani for two' }, token)).text();
+  assert.ok(pushed.includes('Which cuisine') && !pushed.includes('budget in mind'));
   script = queue();
   const first = await (await post('/api/chat', { message: 'order it' }, token)).text();
   assert.ok(!first.includes('"name":"place_order"'));

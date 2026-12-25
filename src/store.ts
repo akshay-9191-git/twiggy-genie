@@ -1,4 +1,4 @@
-import pg from 'pg';
+import { makePool } from './db.ts';
 
 export type Line = { dishId: string; qty: number };
 export type Order = { id: string; userId: string; total: number; lines: Line[]; at: number; cancelled: boolean };
@@ -31,8 +31,7 @@ export function memoryStore(): Store {
 }
 
 export async function pgStore(url: string): Promise<Store> {
-  const db = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 15_000, keepAlive: true, idleTimeoutMillis: 20_000, max: 5 });
-  db.on('error', e => console.error('db error:', e.message));
+  const db = makePool(url);
   await db.query(`create table if not exists carts (user_id text primary key, lines jsonb not null);
     create table if not exists confirmations (id text primary key, user_id text not null, hash text not null, expires bigint not null);
     create table if not exists orders (id text primary key, user_id text not null, total int not null, lines jsonb not null, at bigint not null, cancelled boolean not null default false);

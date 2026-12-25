@@ -25,13 +25,18 @@ export function createApp(shop: Commerce, users: Awaited<ReturnType<typeof userS
   mountRest(app, shop, users, where);
   mountGenie(app, llm);
 
-  app.post('/api/eval/token', async (req, res) => {
+  const safe = (fn: (req: express.Request, res: express.Response) => Promise<unknown>) => async (req: express.Request, res: express.Response) => {
+    try { await fn(req, res) }
+    catch (e) { console.error('request failed:', (e as Error).message); if (!res.headersSent) res.status(503).json({ error: 'UNAVAILABLE', message: 'Temporary problem, please try again' }) }
+  };
+
+  app.post('/api/eval/token', safe(async (req, res) => {
     const body = Body.safeParse(req.body), w = body.success ? where(body.data.city) : undefined;
     if (!body.success || !w) return void res.status(400).json({ error: 'Invalid profile or unsupported city' });
     res.json({ token: await users.create({ ...body.data, ...w }) });
-  });
+  }));
 
-  app.all('/mcp', async (req, res) => {
+  app.all('/mcp', safe(async (req, res) => {
     const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
     const profile = token ? await users.find(token) : undefined;
     if (!profile) return void res.status(401).set('WWW-Authenticate', 'Bearer').json({ error: 'Invalid token' });
@@ -41,6 +46,6 @@ export function createApp(shop: Commerce, users: Awaited<ReturnType<typeof userS
     res.on('close', () => { void transport.close(); void server.close(); });
     await server.connect(transport);
     await transport.handleRequest(req, res, req.body);
-  });
+  }));
   return app;
 }

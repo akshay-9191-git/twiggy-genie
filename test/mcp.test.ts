@@ -25,6 +25,16 @@ test('token, then search to order over MCP', async t => {
   const names = (await client.listTools()).tools.map(x => x.name);
   for (const n of ['search_restaurants', 'get_menu', 'add_to_cart', 'view_cart', 'preview_order', 'place_order', 'track_order', 'cancel_order'])
     assert.ok(names.includes(n), `missing tool ${n}`);
+  const found = (await call('search_dishes', { max_price: 400, veg_only: true })).structuredContent.dishes;
+  const all = new Map<string, any>(load('dishes').map((d: any) => [d.id, d]));
+  assert.ok(found.length > 0 && found.length <= 8);
+  for (const d of found) { // every result respects the filters and this user's veg + peanut-free profile
+    assert.ok(d.price <= 400);
+    assert.equal(all.get(d.dishId).veg_type, 'veg');
+    assert.ok(!all.get(d.dishId).allergens.includes('peanut'));
+  }
+  const named = (await call('search_dishes', { query: 'paneer' })).structuredContent.dishes;
+  assert.ok(named.length > 0 && named.every((d: any) => /paneer/i.test(d.name)), 'a named dish is found by query');
   const { restaurants } = (await call('search_restaurants')).structuredContent;
   const menu = (await call('get_menu', { restaurant_id: restaurants[0].restaurantId })).structuredContent;
   await call('add_to_cart', { dish_id: menu.dishes[0].dishId });

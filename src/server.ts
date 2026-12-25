@@ -4,6 +4,7 @@ import { pgStore } from './store.ts';
 import { userStore } from './users.ts';
 import { createApp } from './app.ts';
 
+process.on('unhandledRejection', e => console.error('unhandled:', e instanceof Error ? e.message : e)); // log, never crash
 try { process.loadEnvFile() } catch { /* no .env: use the real environment */ }
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is missing');
 const load = (f: string) => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));

@@ -15,7 +15,7 @@ export function dietAllows(diet: Diet, d: Dish): boolean {
   if (diet === 'jain') return d.veg_type === 'veg' && d.jain_friendly;
   return d.veg_type === 'veg';
 }
-
+   
 export function assertSafe(p: Profile, d: Dish) {
   const hit = d.allergens.filter(a => p.allergens.includes(a));
   if (hit.length) throw new Rejected('ALLERGEN', `${d.name} contains ${hit.join(', ')}`);

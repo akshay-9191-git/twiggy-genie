@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import pg from 'pg';
+import { makePool } from './db.ts';
 import type { Profile } from './domain.ts';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -20,8 +20,7 @@ async function checkPassword(pw: string, stored: string) {
 
 /** Postgres when a URL is given, in memory otherwise (tests). Stores password hashes and token hashes only. */
 export async function userStore(url?: string) {
-  const db = url ? new pg.Pool({ connectionString: url, connectionTimeoutMillis: 15_000, keepAlive: true, idleTimeoutMillis: 20_000, max: 5 }) : null;
-  db?.on('error', e => console.error('db error:', e.message));
+  const db = url ? makePool(url) : null;
   await db?.query(`create table if not exists accounts (user_id text primary key, email text unique, password_hash text, profile jsonb not null, created_at timestamptz default now());
     create table if not exists tokens (token_hash text primary key, user_id text not null references accounts(user_id), created_at timestamptz default now())`);
   const accounts = new Map<string, { email?: string; passwordHash?: string; profile: Profile }>();
