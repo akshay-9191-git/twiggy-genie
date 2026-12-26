@@ -43,5 +43,12 @@ test('the model cannot order; an explicit yes can', async () => {
   const placed = await (await post('/api/chat', { message: 'yes' }, token)).text();
   assert.ok(placed.includes('Order placed'));
   assert.ok(placed.includes('"type":"order"')); // lets the page start live tracking
+  // the model adds to the cart but writes its own "preview" and never calls preview_order: the server previews for it
+  script = [{ role: 'assistant', tool_calls: [{ id: 'z1', type: 'function', function: { name: 'add_to_cart', arguments: JSON.stringify({ dish_id: dishId }) } }] },
+    { role: 'assistant', content: 'Your cart: 1 dish. Reply "yes or haan" to place the order.' }];
+  const auto = await (await post('/api/chat', { message: 'add one' }, token)).text();
+  assert.ok(auto.includes('"name":"preview_order"'));
+  assert.ok(auto.includes('Reply \\"yes\\" (or \\"haan\\") to order.') && !auto.includes('yes or haan'));
+  assert.ok((await (await post('/api/chat', { message: 'yes' }, token)).text()).includes('Order placed')); // the yes has a real confirmation to act on
   http.close();
 });

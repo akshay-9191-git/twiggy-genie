@@ -107,6 +107,16 @@ export function mountGenie(app: Express, llm: LLM = callLLM) {
         delete m.reasoning; // some providers reject this field when it is sent back
         s.messages.push(m);
         if (!m.tool_calls?.length) {
+          if (used.has('add_to_cart') && !s.pending) {
+            // The cart changed but the model never previewed it (it may even have imitated a preview in its own words).
+            // The server previews it, so a "yes" always has a real confirmation behind it.
+            const out = await call('preview_order', {});
+            if (out.confirmationId) {
+              s.pending = { id: out.confirmationId, total: out.total, high: out.needsApproval, why: out.approvalReason, asked: false };
+              s.messages.pop();
+              return say(`Your cart:\n${shown(out)}\nTotal ₹${out.total}. Reply "yes" (or "haan") to order.`);
+            }
+          }
           if (m.content?.trim()) {
             // The profile already has a budget, so a budget or price question is never needed: push back once.
             if (!nudged && m.content.includes('?') && /\b(budget|max(imum)? price|price range|how much)\b/i.test(m.content)) {
