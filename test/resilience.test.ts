@@ -27,7 +27,7 @@ test('a database failure gives a 503 and the server keeps serving', async t => {
 });
 
 test('the pool retries when it cannot connect, then gives up with the real error', async () => {
-  const pool = makePool('postgresql://x:y@127.0.0.1:1/none'); // nothing listens on port 1
+  const pool = makePool('postgresql://127.0.0.1:1/none'); // nothing listens on port 1
   const started = Date.now();
   await assert.rejects(() => pool.query('select 1'), /ECONNREFUSED/);
   assert.ok(Date.now() - started >= 1400, 'waited between the retries');

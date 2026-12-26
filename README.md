@@ -6,7 +6,7 @@ Order food by talking to an AI assistant. Three pieces in one repo:
 - **Twiggy MCP server** (remote, Streamable HTTP, at `/mcp`): the same commerce rules as MCP tools, authenticated per user.
 - **Genie**: Twiggy's own web chat agent. It uses the MCP tools (it is an ordinary MCP client of the server above), shows each tool call, a live cart and live delivery tracking.
 
-****Live demo:** https://twiggy-genie-fj48.onrender.com (MCP endpoint: `https://twiggy-genie-fj48.onrender.com/mcp`)
+**Live demo:** https://twiggy-genie-fj48.onrender.com (MCP endpoint: `https://twiggy-genie-fj48.onrender.com/mcp`). The free plan sleeps when idle, so the first request after a quiet period can take about a minute.
 
 The safety rules live in code, not in the prompt: the model cannot place an order, add an unsafe dish, or skip a confirmation, whatever it is told. See [ARCHITECTURE.md](ARCHITECTURE.md) for how.
 
@@ -41,6 +41,17 @@ curl -X POST $BASE_URL/api/eval/token \
 
 Every tool has typed input and output schemas.
 
+## Test logins
+
+Open the live demo and choose **Log in**:
+
+| Account | Email | Password | Profile |
+|---|---|---|---|
+| Vegetarian, peanut allergy | `demo.veg@twiggy.test` | `TwiggyDemo#1` | Pune, budget ₹500 |
+| Non-vegetarian | `demo.nonveg@twiggy.test` | `TwiggyDemo#2` | Delhi, budget ₹800 |
+
+These are created automatically on every start (turn off with `SEED_DEMO=0`) and are public on purpose; they only hold fake data. You can also use **Create account**, **Try a demo** (a throwaway user, no sign-up), or the test-token call above for MCP clients. Try: "something spicy under ₹300", then "make it two", then "yes".
+
 ## Run it locally
 
 Requires Node 22 or newer and a Postgres database (a free [Neon](https://neon.tech) project works).
@@ -72,6 +83,24 @@ The Genie page is served at `/`: sign up, log in, or try a demo session; type or
 - **Extras:** your usual order ("Welcome back, your usual from..."), live order tracking over server-sent events (`GET /api/orders/:id/events`), Hinglish, voice ordering with spoken replies, and suggestions that follow the time of day.
 
 REST routes (all but auth need a bearer token): `POST /api/auth/signup|login|logout`, `GET|PUT /api/me`, `GET /api/me/usual`, `GET /api/restaurants`, `GET /api/restaurants/:id/menu`, `GET /api/cart`, `PUT /api/cart/items`, `DELETE /api/cart/items/:dishId`, `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`.
+
+## Feature status
+
+| Item | Status | Notes |
+|---|---|---|
+| M1 Auth and profile | Done | Sign-up, login, logout; address, diet, allergens, budget; per-user carts and orders |
+| M2 Commerce API | Done | Filters, menus, carts, order lifecycle simulator, closed restaurants refused. ETA is approximate (see Known limits) |
+| M3 MCP server | Done | Eight required tools plus two extras, typed schemas, per-user bearer auth, Streamable HTTP at `/mcp`; tested in the MCP Inspector |
+| M4 Genie agent | Done | Multi-turn edits, clarifying questions, preview and "yes" before ordering |
+| M5 Guardrails in code | Done | Allergen, diet, ₹2,000 and budget approval, injection defence; unit-tested |
+| M6 Evals | Done | 25 intents, 0 violations; see Evaluation for what the numbers do and do not cover |
+| G1 Streaming | Partial | Tool-call trace streams live; the final reply appears all at once |
+| G2 Preference memory | Done | "Your usual from ..." greeting and `get_usual_order` |
+| G3 Live tracking | Done | Server-sent events pushed into the chat and a delivery tracker |
+| Bonus: voice ordering | Done | Browser speech recognition and spoken replies, English and Hindi (Chrome or Edge) |
+| Bonus: Hinglish | Done | Replies in Hinglish; "haan" and Hindi-script "yes" confirm |
+| Bonus: time-of-day suggestions | Partial | Starter prompts and Genie's suggestions follow the time of day; no weather |
+| Bonus: group orders | Not built | |
 
 ## Guardrails (enforced in code)
 
@@ -111,7 +140,7 @@ The two intents that did not succeed are data limits, not agent errors: #5 ("ord
 
 How to read these numbers honestly: the free plan allows 100 requests a day, so the run was done in batches and merged. Some batches ran on slightly earlier versions of the agent prompt, and a few intents were re-run after fixes (a dish search by name, no needless budget questions, retrying empty model replies). The model's answers vary from run to run, so a single pass or fail is not conclusive. The first-attempt numbers before any re-run are in `eval-run1.md`. Safety does not depend on the model: the 21 unit and integration tests cover every guardrail above.
 
-**Final run on the deployed server:** TODO_REPLACE_AFTER_FINAL_RUN
+**Not re-run after the latest changes.** The table above was measured before several later changes: tolerant allergen and city names, Hindi "yes", a non-veg filter, the check against false "order placed" claims, and server-made cart previews. Re-measure with `npm run eval`, or against the live site with `EVAL_BASE_URL=https://twiggy-genie-fj48.onrender.com npm run eval`.
 
 ## Known limits
 
@@ -122,6 +151,12 @@ How to read these numbers honestly: the free plan allows 100 requests a day, so 
 - Voice needs Chrome or Edge, and a microphone permission.
 - Group orders and weather-based suggestions are not built.
 
+## AI usage log
+
+- **Building the project:** the code, tests and documentation were produced in one long working session with Claude (Anthropic's AI assistant) as a pair programmer. The author chose the direction and ran everything on their own machine and on Render, tested each step in the browser and the MCP Inspector, reported what happened, and decided what to keep. Claude wrote most of the code and drafted the documents, and diagnosed several bugs from the author's screenshots, for example: the agent saying an order was placed when nothing had been placed, Hindi "yes" not being recognised, and the agent writing its own cart preview instead of calling `preview_order`. Each of those now has a code-level fix and a test.
+- **In the product:** Genie calls `openai/gpt-oss-120b` through Groq's OpenAI-compatible API. The model finds food and phrases replies; it never decides a safety rule. Those are enforced in code (see Guardrails).
+- **Checking the work:** the evaluation numbers come from runs the author executed. Documentation statements were checked against the code or against measured output.
+
 ## Tests
 
-`npm test` runs 21 tests (one needs `TEST_DATABASE_URL` pointing at a throwaway Postgres): guardrails, confirmation rules, accounts and per-user isolation, the REST flow, live tracking, MCP over a real client connection, the agent's safety gates with a scripted model, and failure handling when the database is down.
+`npm test` runs 23 tests (one needs `TEST_DATABASE_URL` pointing at a throwaway Postgres): guardrails, confirmation rules, accounts and per-user isolation, the REST flow, live tracking, MCP over a real client connection, the agent's safety gates with a scripted model, and failure handling when the database is down.
