@@ -15,7 +15,7 @@ export function dietAllows(diet: Diet, d: Dish): boolean {
   if (diet === 'jain') return d.veg_type === 'veg' && d.jain_friendly;
   return d.veg_type === 'veg';
 }
-   
+
 export function assertSafe(p: Profile, d: Dish) {
   const hit = d.allergens.filter(a => p.allergens.includes(a));
   if (hit.length) throw new Rejected('ALLERGEN', `${d.name} contains ${hit.join(', ')}`);
@@ -32,9 +32,36 @@ export function isOpen(r: Restaurant, now: Date, enforceHours = process.env.ENFO
 }
 
 /** Haversine distance at an assumed 20 km/h, plus prep time. */
-export function etaMinutes(p: Profile, r: Restaurant, prep: number): number {
+const ALLERGEN_ALIASES: Record<string, string[]> = {
+  peanut: ['peanut'], groundnut: ['peanut'],
+  tree_nut: ['tree_nut'], treenut: ['tree_nut'], almond: ['tree_nut'], cashew: ['tree_nut'], walnut: ['tree_nut'], pistachio: ['tree_nut'], hazelnut: ['tree_nut'],
+  nut: ['peanut', 'tree_nut'], // "nut allergy" is ambiguous, so block both kinds
+  milk: ['dairy'], lactose: ['dairy'], cheese: ['dairy'], dairy: ['dairy'], egg: ['egg'], wheat: ['gluten'], gluten: ['gluten'],
+  shrimp: ['shellfish'], prawn: ['shellfish'], crab: ['shellfish'], lobster: ['shellfish'], crustacean: ['shellfish'], seafood: ['shellfish'], shellfish: ['shellfish'],
+  soy: ['soy'], soya: ['soy'], soybean: ['soy'],
+};
+/** Maps what a person types ("Peanuts", "tree nut", "milk") onto the dataset's allergen names. Unknown words pass through. */
+export function expandAllergens(list: string[]): string[] {
+  const out = new Set<string>();
+  for (const raw of list) {
+    let k = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (!k) continue;
+    if (!ALLERGEN_ALIASES[k] && k.endsWith('s')) k = k.slice(0, -1); // peanuts, eggs, nuts
+    for (const a of ALLERGEN_ALIASES[k] ?? [k]) out.add(a);
+  }
+  return [...out];
+}
+
+const CITY_ALIASES: Record<string, string> = { bangalore: 'bengaluru', blr: 'bengaluru', bombay: 'mumbai', 'new delhi': 'delhi', 'delhi ncr': 'delhi', ncr: 'delhi', madras: 'chennai', poona: 'pune', hyd: 'hyderabad', secunderabad: 'hyderabad' };
+export const canonCity = (c: string) => { const k = c.trim().toLowerCase().replace(/\s+/g, ' '); return CITY_ALIASES[k] ?? k };
+
+export function distanceKm(aLat: number, aLng: number, bLat: number, bLng: number): number {
   const rad = (x: number) => x * Math.PI / 180;
-  const h = Math.sin(rad(r.lat - p.lat) / 2) ** 2 +
-    Math.cos(rad(p.lat)) * Math.cos(rad(r.lat)) * Math.sin(rad(r.lng - p.lng) / 2) ** 2;
-  return Math.ceil(prep + 2 * 6371 * Math.asin(Math.sqrt(h)) / 20 * 60);
+  const h = Math.sin(rad(bLat - aLat) / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(rad(bLng - aLng) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/** Preparation time plus travel at an assumed 20 km/h. */
+export function etaMinutes(p: Profile, r: Restaurant, prep: number): number {
+  return Math.ceil(prep + distanceKm(p.lat, p.lng, r.lat, r.lng) / 20 * 60);
 }

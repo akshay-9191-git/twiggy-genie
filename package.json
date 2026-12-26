@@ -3,21 +3,25 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "tsx --test --test-timeout=60000 test/*.test.ts",
+    "start": "tsx src/server.ts",
     "dev": "tsx src/server.ts",
+    "test": "tsx --test --test-timeout=60000 test/*.test.ts",
     "eval": "tsx scripts/eval.ts"
   },
   "devDependencies": {
     "@types/express": "^4.17.25",
     "@types/node": "22.9.0",
     "@types/pg": "^8.23.1",
-    "tsx": "4.19.2",
     "typescript": "5.6.3"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
     "express": "^4.22.3",
     "pg": "^8.23.1",
+    "tsx": "4.19.2",
     "zod": "^3.25.76"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

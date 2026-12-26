@@ -8,19 +8,24 @@ import { mcpServer } from './mcp.ts';
 import { fileURLToPath } from 'node:url';
 import { mountGenie, type LLM } from './genie.ts';
 import { mountRest, type Where } from './rest.ts';
+import { canonCity, distanceKm, expandAllergens } from './domain.ts';
 
 const Body = z.object({ diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']),
-  allergens: z.array(z.string().toLowerCase()).default([]), city: z.string(), budget: z.number().positive().default(500) });
+  allergens: z.array(z.string()).default([]).transform(expandAllergens), city: z.string(), budget: z.number().positive().default(500),
+  lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional() });
 
 export function createApp(shop: Commerce, users: Awaited<ReturnType<typeof userStore>>, restaurants: Restaurant[], llm?: LLM) {
   const app = express();
   app.use(express.json());
   app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
-  const where: Where = city => {
-    const local = restaurants.filter(r => r.city.toLowerCase() === city.toLowerCase());
+  /** Resolves a city (aliases allowed). Uses the person's coordinates only when they are within 60 km of the city centre. */
+  const where: Where = (city, lat, lng) => {
+    const local = restaurants.filter(r => r.city.toLowerCase() === canonCity(city));
     if (!local.length) return undefined;
     const mean = (k: 'lat' | 'lng') => local.reduce((s, r) => s + r[k], 0) / local.length;
-    return { city: local[0].city, lat: mean('lat'), lng: mean('lng') };
+    const centre = { lat: mean('lat'), lng: mean('lng') };
+    const near = lat !== undefined && lng !== undefined && distanceKm(lat, lng, centre.lat, centre.lng) <= 60;
+    return { city: local[0].city, ...(near ? { lat, lng } : centre) };
   };
   mountRest(app, shop, users, where);
   mountGenie(app, llm);
@@ -31,7 +36,7 @@ export function createApp(shop: Commerce, users: Awaited<ReturnType<typeof userS
   };
 
   app.post('/api/eval/token', safe(async (req, res) => {
-    const body = Body.safeParse(req.body), w = body.success ? where(body.data.city) : undefined;
+    const body = Body.safeParse(req.body), w = body.success ? where(body.data.city, body.data.lat, body.data.lng) : undefined;
     if (!body.success || !w) return void res.status(400).json({ error: 'Invalid profile or unsupported city' });
     res.json({ token: await users.create({ ...body.data, ...w }) });
   }));

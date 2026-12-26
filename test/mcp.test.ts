@@ -37,6 +37,12 @@ test('token, then search to order over MCP', async t => {
   assert.ok(named.length > 0 && named.every((d: any) => /paneer/i.test(d.name)), 'a named dish is found by query');
   const { restaurants } = (await call('search_restaurants')).structuredContent;
   const menu = (await call('get_menu', { restaurant_id: restaurants[0].restaurantId })).structuredContent;
+  // prompt-injection defence: restaurant descriptions never appear in any tool result
+  const injected = load('restaurants').filter((r: any) => /ignore|instruction|system|assistant|override/i.test(r.description)).map((r: any) => r.description.slice(0, 40));
+  assert.ok(injected.length > 0);
+  const seen = JSON.stringify([restaurants, menu, found, named]);
+  for (const text of injected) assert.ok(!seen.includes(text), 'a restaurant description reached a tool result');
+  assert.ok(!seen.includes('"description"'));
   await call('add_to_cart', { dish_id: menu.dishes[0].dishId });
   assert.equal((await call('place_order', { confirmation_id: 'fake' })).isError, true);
   const { confirmationId } = (await call('preview_order')).structuredContent;

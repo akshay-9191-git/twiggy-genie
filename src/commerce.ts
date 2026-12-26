@@ -30,7 +30,7 @@ export class Commerce {
   }
 
   /** Returns only safe dishes. Restaurant descriptions are never returned. */
-  search(p: Profile, f: { cuisine?: string; maxPrice?: number; minRating?: number; maxEta?: number; minSpice?: number; vegOnly?: boolean; query?: string } = {}) {
+  search(p: Profile, f: { cuisine?: string; maxPrice?: number; minRating?: number; maxEta?: number; minSpice?: number; vegOnly?: boolean; nonVegOnly?: boolean; query?: string } = {}) {
     const words = nameWords(f.query);
     return [...this.dishes.values()].flatMap(d => {
       const r = this.restaurants.get(d.restaurant_id)!;
@@ -39,7 +39,7 @@ export class Commerce {
       const eta = etaMinutes(p, r, d.prep_minutes);
       if ((f.cuisine && r.cuisine.toLowerCase() !== f.cuisine.toLowerCase()) ||
           d.price > (f.maxPrice ?? Infinity) || r.rating < (f.minRating ?? 0) ||
-          eta > (f.maxEta ?? Infinity) || d.spice_level < (f.minSpice ?? 0) || (f.vegOnly && d.veg_type !== 'veg') || missing(d, words)) return [];
+          eta > (f.maxEta ?? Infinity) || d.spice_level < (f.minSpice ?? 0) || (f.vegOnly && d.veg_type !== 'veg') || (f.nonVegOnly && d.veg_type !== 'nonveg') || missing(d, words)) return [];
       return [{ dishId: d.id, name: d.name, price: d.price, spice: d.spice_level,
         restaurantId: r.id, restaurant: r.name, rating: r.rating, etaMinutes: eta }];
     }).sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes).slice(0, 20);
@@ -53,7 +53,7 @@ export class Commerce {
       if (r.city !== p.city || !isOpen(r, this.now()) || !dietAllows(p.diet, d) || d.allergens.some(a => p.allergens.includes(a))) continue;
       const eta = etaMinutes(p, r, d.prep_minutes);
       if ((f.cuisine && r.cuisine.toLowerCase() !== f.cuisine.toLowerCase()) || d.price > (f.maxPrice ?? Infinity) ||
-          r.rating < (f.minRating ?? 0) || eta > (f.maxEta ?? Infinity) || d.spice_level < (f.minSpice ?? 0) || (f.vegOnly && d.veg_type !== 'veg') || missing(d, words)) continue;
+          r.rating < (f.minRating ?? 0) || eta > (f.maxEta ?? Infinity) || d.spice_level < (f.minSpice ?? 0) || (f.vegOnly && d.veg_type !== 'veg') || (f.nonVegOnly && d.veg_type !== 'nonveg') || missing(d, words)) continue;
       const x = found.get(r.id);
       found.set(r.id, { restaurantId: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating,
         etaMinutes: Math.min(eta, x?.etaMinutes ?? eta), fromPrice: Math.min(d.price, x?.fromPrice ?? d.price) });

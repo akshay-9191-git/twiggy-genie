@@ -32,6 +32,14 @@ test('the model cannot order; an explicit yes can', async () => {
   const first = await (await post('/api/chat', { message: 'order it' }, token)).text();
   assert.ok(!first.includes('"name":"place_order"'));
   assert.ok(first.includes('Reply \\"yes\\"'));
+  script = [{ role: 'assistant', content: 'Order placed! Your dish will arrive soon. Enjoy your meal!' }]; // a made-up "order placed" is replaced with the truth
+  const lie = await (await post('/api/chat', { message: 'sure thing' }, token)).text();
+  assert.ok(lie.includes('has not been placed') && !lie.includes('Enjoy your meal'));
+  assert.ok(!lie.includes('"name":"place_order"'));
+  const hindi = await (await post('/api/chat', { message: 'येस?' }, token)).text(); // the confirmation is still waiting, and Hindi yes works
+  assert.ok(hindi.includes('Order placed'));
+  script = queue();
+  await (await post('/api/chat', { message: 'order it again' }, token)).text();
   const placed = await (await post('/api/chat', { message: 'yes' }, token)).text();
   assert.ok(placed.includes('Order placed'));
   assert.ok(placed.includes('"type":"order"')); // lets the page start live tracking

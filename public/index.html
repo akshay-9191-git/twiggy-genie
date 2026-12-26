@@ -49,6 +49,8 @@ details.tool pre{margin:4px 0 0;padding:8px 10px;background:var(--surface);borde
 #chips{display:flex;gap:8px;flex-wrap:wrap;padding:0 20px 10px}
 #chips button{border-radius:999px;font-size:13.5px;padding:6px 12px}
 form.send{display:flex;gap:8px;padding:12px 20px 18px;border-top:1px solid var(--line);background:var(--surface)}
+.voice{padding:0 20px 12px;font-size:13px;color:var(--muted);display:flex;gap:12px;align-items:center;background:var(--surface)}.voice label{margin:0;display:flex;gap:6px;align-items:center;white-space:nowrap}.voice input[type=checkbox]{width:auto}.voice select{width:auto;padding:3px 6px}
+#mic.on{background:var(--gold);color:#16231f;border-color:var(--gold)}
 /* receipt rail */
 aside{border-left:1px solid var(--line);padding:18px;overflow:auto;background:var(--bg)}
 .slip{background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:16px;font-variant-numeric:tabular-nums}
@@ -84,19 +86,21 @@ ol#steps{list-style:none;margin:6px 0 0;padding:0}
         <div><label for="city">City</label><select id="city"><option>Pune</option><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option></select></div></div>
       <div data-m="signup demo"><label for="allergens">Allergens, separated by commas</label><input id="allergens" placeholder="peanut, dairy"></div>
       <div data-m="signup"><label for="addr">Delivery address</label><input id="addr" autocomplete="street-address"></div>
+      <div data-m="signup"><button type="button" id="geo">Use my location for delivery estimates</button></div>
       <p id="err" role="alert"></p><button id="go" class="primary">Log in</button>
     </form></div>
 </section>
 <section id="app" hidden>
   <header><div class="brand">twiggy<i>genie</i></div><div><span id="who"></span><button id="logout">Log out</button></div></header>
   <main><div id="log" aria-live="polite"></div><div id="typing"></div><div id="chips"></div>
-    <form class="send" id="sendform"><input id="msg" aria-label="Message" placeholder="What are you in the mood for?" autocomplete="off"><button id="send" class="primary">Send</button></form></main>
+    <form class="send" id="sendform"><input id="msg" aria-label="Message" placeholder="What are you in the mood for?" autocomplete="off"><button type="button" id="mic" title="Speak your order">Speak</button><button id="send" class="primary">Send</button></form>
+    <div class="voice"><label><input type="checkbox" id="tts"> Read replies aloud</label><select id="lang" aria-label="Voice language"><option value="en-IN">English (India)</option><option value="hi-IN">हिन्दी</option></select></div></main>
   <aside><div class="slip"><h2>Your order</h2><div id="cart">Nothing in your cart yet.</div><div id="sum" hidden><hr class="dash"><div id="total"></div><div id="budget"></div></div>
     <div id="tracker" hidden><hr class="dash"><h2>Delivery</h2><ol id="steps"><li>Placed</li><li>Accepted</li><li>Preparing</li><li>Out for delivery</li><li>Delivered</li></ol><div id="trackmsg"></div></div></div></aside>
 </section>
 <script>
 const $=id=>document.getElementById(id),STEPS=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'];
-let token=null,profile=null,mode='login';
+let token=null,profile=null,mode='login',coords={};
 try{token=sessionStorage.getItem('tw_token')}catch{}
 const save=t=>{try{t?sessionStorage.setItem('tw_token',t):sessionStorage.removeItem('tw_token')}catch{}};
 const api=(p,o={})=>fetch(p,{...o,headers:{'content-type':'application/json',...(token&&{authorization:'Bearer '+token}),...o.headers}});
@@ -112,7 +116,7 @@ $('form').onsubmit=async ev=>{ev.preventDefault();$('err').textContent='';$('go'
   const f={email:$('email').value.trim(),password:$('pw').value},d={diet:$('diet').value,city:$('city').value,allergens:list($('allergens').value)};
   try{let r,j;
     if(mode==='login')r=await api('/api/auth/login',{method:'POST',body:JSON.stringify(f)});
-    else if(mode==='signup')r=await api('/api/auth/signup',{method:'POST',body:JSON.stringify({...f,...d,address:$('addr').value})});
+    else if(mode==='signup')r=await api('/api/auth/signup',{method:'POST',body:JSON.stringify({...f,...d,...coords,address:$('addr').value})});
     else r=await api('/api/eval/token',{method:'POST',body:JSON.stringify({...d,budget:500})});
     j=await r.json();if(!r.ok)throw new Error(j.message||j.error||'Request failed');
     enter(j.token,j.profile||{...d,budget:500},mode!=='demo')}
@@ -125,11 +129,27 @@ async function leave(){try{await api('/api/auth/logout',{method:'POST',body:'{}'
 $('logout').onclick=leave;
 /* chat */
 function scroll(){$('log').scrollTop=$('log').scrollHeight}
-function bubble(text,cls){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;$('log').append(d);scroll();return d}
+function speak(text){if(!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(text.replace(/₹\s?/g,'rupees ').replace(/×/g,'times'));u.lang=$('lang').value;speechSynthesis.cancel();speechSynthesis.speak(u)}
+function bubble(text,cls){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;$('log').append(d);scroll();if(cls==='genie'&&$('tts').checked)speak(text);return d}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+if(!SR)$('mic').hidden=true;
+$('mic').onclick=()=>{if(rec){rec.stop();return}
+  if(window.speechSynthesis)speechSynthesis.cancel();rec=new SR();rec.lang=$('lang').value;rec.interimResults=false;
+  rec.onresult=e=>{$('msg').value=e.results[0][0].transcript;send()};
+  rec.onerror=e=>{if(e.error==='not-allowed')bubble('Microphone access is blocked. Allow it in your browser to speak your order.','genie err')};
+  rec.onend=()=>{rec=null;$('mic').classList.remove('on');$('mic').textContent='Speak'};
+  rec.start();$('mic').classList.add('on');$('mic').textContent='Listening…'};
+$('geo').onclick=()=>{if(!navigator.geolocation){$('geo').textContent='Location is not available here';return}
+  navigator.geolocation.getCurrentPosition(p=>{coords={lat:p.coords.latitude,lng:p.coords.longitude};$('geo').textContent='Location added'},()=>{$('geo').textContent='Location was blocked, the city centre will be used'})};
 function trace(e){const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('pre');d.className='tool';
   s.textContent='Used '+e.name;p.textContent=JSON.stringify({input:e.args,result:e.out},null,1).slice(0,2000);d.append(s,p);$('log').append(d);scroll()}
-const EXAMPLES=['Something spicy under ₹300','A light veg dinner, ready in 30 minutes','My usual','Mujhe kuch meetha chahiye'];
-function chips(){$('chips').textContent='';EXAMPLES.forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>send(t);$('chips').append(b)})}
+function examples(){const h=new Date().getHours();
+  if(h>=5&&h<11)return['A light breakfast under ₹150','Something sweet and quick','My usual','Mujhe nashta chahiye'];
+  if(h>=11&&h<16)return['A filling veg lunch under ₹300','Something spicy under ₹300','My usual','Lunch mein kuch halka'];
+  if(h>=16&&h<19)return['Quick snacks under ₹200','Something sweet','My usual','Chai ke saath kuch'];
+  if(h>=19&&h<23)return['Dinner for two under ₹600','A spicy veg dinner','My usual','Raat ke khane mein kuch accha'];
+  return['Something light, late night','A quick bite under ₹200','My usual','Kuch halka chahiye']}
+function chips(){$('chips').textContent='';examples().forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>send(t);$('chips').append(b)})}
 function renderCart(c){const el=$('cart');el.textContent='';$('budget').textContent='';$('budget').className='';
   if(!c||!c.items.length){el.textContent='Nothing in your cart yet.';$('sum').hidden=true;return}
   $('sum').hidden=false;

@@ -78,3 +78,10 @@ test('usual: most ordered restaurant and the items of the latest order', async (
   assert.equal(usual!.restaurantId, ok.restaurantId);
   assert.deepEqual(usual!.items.map(i => i.qty), [3]);
 });
+test('non-veg filter returns only non-vegetarian dishes', async () => {
+  const q = { ...p, userId: 'n', diet: 'nonveg' as const, allergens: [] as string[] };
+  const found = shop.search(q, { nonVegOnly: true });
+  assert.ok(found.length > 0);
+  for (const d of found) assert.equal(D.find(x => x.id === d.dishId)!.veg_type, 'nonveg');
+  assert.ok(shop.search(q, { vegOnly: true }).every(d => D.find(x => x.id === d.dishId)!.veg_type === 'veg'));
+});

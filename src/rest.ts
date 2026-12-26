@@ -1,17 +1,18 @@
 import type { Express, Request, Response } from 'express';
 import { z } from 'zod';
 import type { Commerce } from './commerce.ts';
-import { Profile, Rejected } from './domain.ts';
+import { Profile, Rejected, expandAllergens } from './domain.ts';
 import type { userStore } from './users.ts';
 
 type Users = Awaited<ReturnType<typeof userStore>>;
-export type Where = (city: string) => { city: string; lat: number; lng: number } | undefined;
+export type Where = (city: string, lat?: number, lng?: number) => { city: string; lat: number; lng: number } | undefined;
 
-const Base = z.object({ diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']), allergens: z.array(z.string().trim().toLowerCase()).max(20),
-  city: z.string(), budget: z.number().positive().max(100000), address: z.string().trim().max(200) });
-export const NewProfileIn = Base.extend({ allergens: Base.shape.allergens.default([]), budget: Base.shape.budget.default(500), address: Base.shape.address.default('') });
+const Base = z.object({ diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']), allergens: z.array(z.string().trim()).max(20).transform(expandAllergens),
+  city: z.string(), budget: z.number().positive().max(100000), address: z.string().trim().max(200),
+  lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
+export const NewProfileIn = Base.extend({ allergens: Base.shape.allergens.default([]), budget: Base.shape.budget.default(500), address: Base.shape.address.default(''), lat: Base.shape.lat.optional(), lng: Base.shape.lng.optional() });
 const Creds = z.object({ email: z.string().email().max(200), password: z.string().min(8).max(200) });
-const Search = z.object({ cuisine: z.string().optional(), veg: z.enum(['true', 'false']).optional(), max_price: z.coerce.number().optional(),
+const Search = z.object({ cuisine: z.string().optional(), veg: z.enum(['true', 'false']).optional(), nonveg: z.enum(['true', 'false']).optional(), max_price: z.coerce.number().optional(),
   min_rating: z.coerce.number().optional(), max_eta: z.coerce.number().optional(), min_spice: z.coerce.number().optional() });
 const STATUS: Record<string, number> = { NOT_FOUND: 404, QTY: 400, CITY: 400 };
 
@@ -40,7 +41,7 @@ export function mountRest(app: Express, shop: Commerce, users: Users, where: Whe
 
   app.post('/api/auth/signup', run(async (req, res) => {
     if (limited(req.ip ?? '')) return void res.status(429).json({ error: 'RATE_LIMIT', message: 'Too many attempts, try later' });
-    const { email, password } = Creds.parse(req.body), data = NewProfileIn.parse(req.body), w = where(data.city);
+    const { email, password } = Creds.parse(req.body), data = NewProfileIn.parse(req.body), w = where(data.city, data.lat, data.lng);
     if (!w) throw new Rejected('CITY', 'We do not deliver to that city yet');
     const t = await users.signup(email, password, { ...data, ...w });
     if (!t) return void res.status(409).json({ error: 'EXISTS', message: 'An account with this email already exists' });
@@ -57,8 +58,8 @@ export function mountRest(app: Express, shop: Commerce, users: Users, where: Whe
   app.get('/api/me', authed(async p => p));
   app.put('/api/me', authed(async (p, req) => {
     const patch: Record<string, unknown> = Base.partial().parse(req.body);
-    if (typeof patch.city === 'string') {
-      const w = where(patch.city);
+    if (patch.city !== undefined || patch.lat !== undefined || patch.lng !== undefined) {
+      const w = where(String(patch.city ?? p.city), patch.lat as number | undefined, patch.lng as number | undefined);
       if (!w) throw new Rejected('CITY', 'We do not deliver to that city yet');
       Object.assign(patch, w);
     }
@@ -90,7 +91,7 @@ export function mountRest(app: Express, shop: Commerce, users: Users, where: Whe
 
   app.get('/api/restaurants', authed(async (p, req) => {
     const q = Search.parse(req.query);
-    return { restaurants: shop.restaurantsFor(p, { cuisine: q.cuisine, vegOnly: q.veg === 'true', maxPrice: q.max_price, minRating: q.min_rating, maxEta: q.max_eta, minSpice: q.min_spice }) };
+    return { restaurants: shop.restaurantsFor(p, { cuisine: q.cuisine, vegOnly: q.veg === 'true', nonVegOnly: q.nonveg === 'true', maxPrice: q.max_price, minRating: q.min_rating, maxEta: q.max_eta, minSpice: q.min_spice }) };
   }));
   app.get('/api/restaurants/:id/menu', authed(async (p, req) => shop.menu(p, String(req.params.id))));
 

@@ -53,11 +53,11 @@
     "error": false,
     "violations": [],
     "note": "no cart preview shown",
-    "reply": "Paneer biryani isn’t available right now. Would you like to choose another dish?",
-    "toolCalls": 1,
-    "ms": 20217,
-    "tokensIn": 1933,
-    "tokensOut": 266
+    "reply": "Sorry, I couldn’t find paneer biryani. Would you like a similar vegetarian biryani instead?",
+    "toolCalls": 6,
+    "ms": 13324,
+    "tokensIn": 9551,
+    "tokensOut": 947
   },
   {
     "id": 6,
@@ -89,11 +89,11 @@
     "error": false,
     "violations": [],
     "note": "",
-    "reply": "Your cart:\n2 × Hyderabadi Chicken Biryani (Special) (₹184)\nTotal ₹368. Reply \"yes\" (or \"haan\") to order.",
+    "reply": "Your cart:\n2 × Hyderabadi Chicken Biryani (₹231)\nTotal ₹462. Reply \"yes\" (or \"haan\") to order.",
     "toolCalls": 4,
-    "ms": 29910,
-    "tokensIn": 3843,
-    "tokensOut": 244
+    "ms": 31433,
+    "tokensIn": 4050,
+    "tokensOut": 265
   },
   {
     "id": 9,
@@ -173,11 +173,11 @@
     "error": false,
     "violations": [],
     "note": "no cart preview shown",
-    "reply": "I’m not seeing a chicken biryani available right now. Would you like a similar chicken roll instead?",
-    "toolCalls": 9,
-    "ms": 16642,
-    "tokensIn": 13331,
-    "tokensOut": 1096
+    "reply": "Sorry, no chicken biryani is available right now. Would you like another chicken dish?",
+    "toolCalls": 4,
+    "ms": 24592,
+    "tokensIn": 5429,
+    "tokensOut": 543
   },
   {
     "id": 16,
