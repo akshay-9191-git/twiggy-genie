@@ -81,3 +81,13 @@ test('live tracking over SSE: status changes arrive, then the stream closes', as
   assert.deepEqual(seen, ['PLACED', 'DELIVERED']);
   server.close();
 });
+
+test('health check works, and rate limits are per client behind a proxy', async () => {
+  assert.equal((await fetch(base + '/health')).status, 200);
+  const login = (ip: string) => fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+    body: JSON.stringify({ email: 'nobody@x.com', password: 'wrong password' }) });
+  let last = 0;
+  for (let i = 0; i < 22; i++) last = (await login('203.0.113.7')).status;
+  assert.equal(last, 429); // one client is limited
+  assert.equal((await login('203.0.113.8')).status, 401); // another client is not
+});

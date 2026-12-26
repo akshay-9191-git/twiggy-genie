@@ -16,6 +16,8 @@ const Body = z.object({ diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']),
 
 export function createApp(shop: Commerce, users: Awaited<ReturnType<typeof userStore>>, restaurants: Restaurant[], llm?: LLM) {
   const app = express();
+  app.set('trust proxy', 1); // behind the host's proxy, use the real client address (for rate limits)
+  app.get('/health', (_req, res) => { res.json({ ok: true }) }); // for uptime checks; touches no database
   app.use(express.json());
   app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
   /** Resolves a city (aliases allowed). Uses the person's coordinates only when they are within 60 km of the city centre. */
