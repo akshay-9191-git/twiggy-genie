@@ -71,6 +71,7 @@ Environment variables:
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Any OpenAI-compatible chat API with tool calling (Groq, Gemini, OpenRouter). Used only by Genie |
 | `PORT` | Defaults to 3000 |
 | `MEMORY=1` | Run without a database (nothing is saved). For local testing only |
+| `SEED_DEMO=0` | Do not create the public demo logins listed above |
 | `ENFORCE_HOURS=true` | Also enforce opening hours. Off by default: a restaurant is closed when the dataset says `is_open: false` |
 
 The Genie page is served at `/`: sign up, log in, or try a demo session; type or speak (Chrome/Edge) in English or Hinglish.
@@ -138,7 +139,7 @@ It reports task success, constraint violations, average tool calls, average late
 
 The two intents that did not succeed are data limits, not agent errors: #5 ("order 10 paneer biryanis", Pune) and #15 ("chicken biryani for two", Delhi). The dataset has no biryani in Pune or Delhi, and Genie said so and offered alternatives. They are counted as failures.
 
-How to read these numbers honestly: the free plan allows 100 requests a day, so the run was done in batches and merged. Some batches ran on slightly earlier versions of the agent prompt, and a few intents were re-run after fixes (a dish search by name, no needless budget questions, retrying empty model replies). The model's answers vary from run to run, so a single pass or fail is not conclusive. The first-attempt numbers before any re-run are in `eval-run1.md`. Safety does not depend on the model: the 21 unit and integration tests cover every guardrail above.
+How to read these numbers honestly: the free plan allows 100 requests a day, so the run was done in batches and merged. Some batches ran on slightly earlier versions of the agent prompt, and a few intents were re-run after fixes (a dish search by name, no needless budget questions, retrying empty model replies). The model's answers vary from run to run, so a single pass or fail is not conclusive. The first-attempt numbers before any re-run are in `eval-run1.md`. Safety does not depend on the model: the automated tests (see Tests) cover every guardrail above.
 
 **Not re-run after the latest changes.** The table above was measured before several later changes: tolerant allergen and city names, Hindi "yes", a non-veg filter, the check against false "order placed" claims, and server-made cart previews. Re-measure with `npm run eval`, or against the live site with `EVAL_BASE_URL=https://twiggy-genie-fj48.onrender.com npm run eval`.
 
@@ -158,5 +159,7 @@ How to read these numbers honestly: the free plan allows 100 requests a day, so 
 - **Checking the work:** the evaluation numbers come from runs the author executed. Documentation statements were checked against the code or against measured output.
 
 ## Tests
+
+`npm run smoke` checks a running server the way a reviewer would (allergen, diet, closed-restaurant, budget and injection traps, the confirmation flow and per-user isolation, 15 checks over real MCP): `BASE_URL=https://twiggy-genie-fj48.onrender.com npm run smoke`.
 
 `npm test` runs 23 tests (one needs `TEST_DATABASE_URL` pointing at a throwaway Postgres): guardrails, confirmation rules, accounts and per-user isolation, the REST flow, live tracking, MCP over a real client connection, the agent's safety gates with a scripted model, and failure handling when the database is down.

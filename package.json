@@ -6,7 +6,8 @@
     "start": "tsx src/server.ts",
     "dev": "tsx src/server.ts",
     "test": "tsx --test --test-timeout=60000 test/*.test.ts",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "smoke": "tsx scripts/smoke.ts"
   },
   "devDependencies": {
     "@types/express": "^4.17.25",

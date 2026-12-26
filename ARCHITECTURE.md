@@ -28,9 +28,11 @@ Genie does not have a private path to the data. It connects to `/mcp` with the u
 | `src/mcp.ts` | MCP tools with typed input and output schemas. Thin: each tool calls `Commerce` |
 | `src/rest.ts` | REST routes, validation, auth, live tracking over server-sent events |
 | `src/genie.ts` | The chat agent: tool loop, confirmation gate, honesty checks |
+| `src/seed.ts` | Public demo logins for reviewers, created on start (fake data; `SEED_DEMO=0` turns it off) |
 | `src/app.ts`, `src/server.ts` | Wiring and startup |
 | `public/index.html` | The chat page (plain HTML and JavaScript, no build step) |
 | `scripts/eval.ts` | The evaluation harness |
+| `scripts/smoke.ts` | Reviewer-style checks against any running server |
 
 ## Data model (Postgres)
 
@@ -64,6 +66,7 @@ The restaurant and dish catalogue is loaded from the dataset files at start-up a
 | Large or over-budget order | `place_order` needs `approved: true`; Genie sets it only after a second "yes" | Server-side refusal, whatever the client says |
 | Prompt injection in restaurant data | Descriptions are never returned by any tool (tested against the six injected ones) | The model cannot be tricked by text it never receives. Dish names and other fields are treated as plain data |
 | Model claims an order that does not exist | A reply saying an order was just placed is replaced with the truth, because only the server can place one | Caught in code after a real incident during testing |
+| Model forgets or fakes the cart preview | After a turn that changed the cart with no preview, the server calls `preview_order` itself and shows its own text, so a "yes" always has a real confirmation behind it | Seen on the live site: the model wrote a preview in its own words without calling the tool |
 | Model asks needless budget questions or returns nothing | The server pushes back once, and retries empty replies twice | Reliability of the agent, found through the evals |
 | Cross-user access | Every query is keyed by the authenticated user; orders and confirmations of other users answer "not found" | Tested with two users |
 
