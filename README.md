@@ -6,7 +6,7 @@ Order food by talking to an AI assistant. Three pieces in one repo:
 - **Twiggy MCP server** (remote, Streamable HTTP, at `/mcp`): the same commerce rules as MCP tools, authenticated per user.
 - **Genie**: Twiggy's own web chat agent. It uses the MCP tools (it is an ordinary MCP client of the server above), shows each tool call, a live cart and live delivery tracking.
 
-**Live demo:** TODO_REPLACE_WITH_DEPLOYED_URL (MCP endpoint: `TODO_REPLACE_WITH_DEPLOYED_URL/mcp`)
+**Live demo:** (https://twiggy-genie-fj48.onrender.com) (MCP endpoint:(https://twiggy-genie-fj48.onrender.com/mcp)`)
 
 The safety rules live in code, not in the prompt: the model cannot place an order, add an unsafe dish, or skip a confirmation, whatever it is told. See [ARCHITECTURE.md](ARCHITECTURE.md) for how.
 
