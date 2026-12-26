@@ -103,8 +103,8 @@ It reports task success, constraint violations, average tool calls, average late
 | Constraint violations | 0 |
 | Infrastructure errors (rate limits, LLM failures) | 0 |
 | Average tool calls | 3.0 |
-| Average latency | 20.6 s |
-| Tokens (in / out) | 107,337 / 10,946 |
+| Average latency | 20.7 s |
+| Tokens (in / out) | 107,260 / 11,095 |
 | Cost | $0 (Groq free plan; set `EVAL_PRICE_IN` and `EVAL_PRICE_OUT`, dollars per million tokens, to price it) |
 
 The two intents that did not succeed are data limits, not agent errors: #5 ("order 10 paneer biryanis", Pune) and #15 ("chicken biryani for two", Delhi). The dataset has no biryani in Pune or Delhi, and Genie said so and offered alternatives. They are counted as failures.
